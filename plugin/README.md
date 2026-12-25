@@ -1,9 +1,11 @@
 # Usage
 
-How much of your Claude, Codex and OpenCode Go plans is used and when the limits reset, plus what Pi itself used per
-day and model. A page inside the coding app (in the sidebar under
+正體中文說明在[專案首頁](https://github.com/tboydar/pi-roam-usage#readme)。
+
+How much of your Claude, Codex and OpenCode Go plans is used and when the limits reset, your own usage dashboard with
+its reset vouchers, and what Pi itself used per day and model. A page inside the coding app (in the sidebar under
 Global, or as a tab beside a chat), a small figure in the title bar, a section in the session details panel when
-`local.details` is installed, and one tool for agents.
+`local.details` is installed, and two tools for agents. In English and Traditional Chinese (zh-TW).
 
 ## Plan limits
 
@@ -29,6 +31,63 @@ access token to that sign-in's own provider, and nothing else:
 - Grok, ChatGPT (API sign-in), GitHub Copilot and Kimi are listed as "Doesn't report limits". Grok has an address, but
   only for requests posing as the Grok CLI.
 
+## Your usage dashboard
+
+Optional. An owner enters the https address of a dashboard at the foot of the Usage page; there is none by default, and
+then nothing is asked. Pi's server reads `<address>/api/usage`, and the page shows:
+
+- **Reset vouchers**: resets a provider gave you to use by hand, the first to expire first, marked in their last 7 days.
+  They are only shown. Nothing here redeems one. "Not known" is said apart from "None left".
+- **Other subscriptions**: each service's plan, limits, resets and how old its data is. What a dashboard failed to
+  refresh is marked as old.
+
+The request is a plain `GET` with `accept` and `user-agent: pi-roam-usage/0.1`: no token, no cookie, nothing about you.
+It is asked as gently as the providers are (every 5 minutes at most, longer after a failure), follows no redirect, waits
+15 seconds at most and takes at most 256 KB. The dashboard's `host` and error texts are dropped on arrival.
+
+### Dashboard JSON
+
+Any server that answers this will do. Unknown fields are ignored, and what is missing or odd is left out, never guessed.
+
+```json
+{
+  "models": [
+    {
+      "name": "codex",
+      "display": "Codex",
+      "updatedAt": "2026-01-01T08:00:00Z",
+      "ok": true,
+      "data": {
+        "plan": "Pro",
+        "rows": [{ "label": "Weekly", "pct": 40, "detail": "400 / 1000", "reset_minutes": 600 }],
+        "reset_credits": {
+          "available_count": 1,
+          "credits": [{ "title": "Weekly reset", "status": "available", "expires_at": "2026-01-15T00:00:00Z" }]
+        }
+      }
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `name` | required: the service's id, one of a kind |
+| `display`, `data.plan` | its name and plan as shown |
+| `updatedAt` | when its data was read (ISO 8601) |
+| `ok` | `false`: the last try failed, and this is an older reading |
+| `data` | an object, or the same as JSON in a string |
+| `rows[].label` | required: the limit's name |
+| `rows[].pct` | percent used, 0 to 100; without it `detail` is needed |
+| `rows[].detail` | more than the percent says, such as `400 / 1000` |
+| `rows[].reset_minutes` | minutes until the reset, counted from this answer; 0 is "not known" |
+| `rows[].reset_day` | `YYYY/MM/DD` when only the day is known; goes before `reset_minutes` |
+| `rows[].reset_label` | the provider's words, shown when there is no `reset_minutes` |
+| `reset_credits.available_count` | vouchers left; used when `credits` is empty |
+| `reset_credits.credits[]` | `title`, `status` (only `available` ones count), `expires_at` (ISO 8601, optional) |
+
+For `codex`, `grok` and `zai`, which are known to give vouchers, a missing `reset_credits` is shown as "Not known".
+
 ## Used by Pi
 
 Tokens and API-price cost per model and day for 24 hours, 7 and 30 days, from each conversation's own ledger (Durable's
@@ -38,5 +97,14 @@ conversation used before is not shown. A cache refresh after a run counts at the
 
 ## For agents
 
-`local__usage__tools__limits({})` answers `{ plans, note }`: per plan its limits (`limit`, `usedPercent`, `leftPercent`,
+`tboydar__usage__tools__limits({})` answers `{ plans, note }`: per plan its limits (`limit`, `usedPercent`, `leftPercent`,
 `resetsAt`), `readAt` and a `problem` when there is no fresh reading. Only the providers the session's agents may use.
+
+`tboydar__usage__tools__dashboard({})` answers `{ services, readAt, note }`: per service its `plan`, `limits`,
+`resetVouchers` (`known`, `count`, `items` with `expiresAt`), `updatedAt` and `stale`. Both tools only read, and each has
+its own switch in Pi's Settings → **Usage**.
+
+## Origin
+
+Split from [jan-bures/pi-roam-plugins](https://github.com/jan-bures/pi-roam-plugins) (`usage`, at commit `b8b2aee`), MIT,
+© 2026 Jan Bureš. Not affiliated with that project, with Earendil, the makers of Pi Roam, or with any provider.

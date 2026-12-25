@@ -8,7 +8,7 @@ import type { MouseEvent } from "react";
 import { UsagePageKind } from "./contract.ts";
 
 /** The page as a tab beside a chat. */
-export const UsagePaneEntry = plugin("local.usage").sidePart<undefined>("page");
+export const UsagePaneEntry = plugin("tboydar.usage").sidePart<undefined>("page");
 
 const INFO = ["info"] as const;
 const HERE = { kind: UsagePageKind, from: "here" } as const;

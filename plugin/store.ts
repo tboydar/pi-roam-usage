@@ -41,6 +41,13 @@ const Settings = usagePlugin.table("settings", {
 	key: ["id"],
 });
 
+/** The address of the owner's dashboard. */
+const Dashboards = usagePlugin.table("dashboards", {
+	version: 1,
+	columns: { id: str(), address: str() },
+	key: ["id"],
+});
+
 const COUNTS = { input: num(), output: num(), cacheRead: num(), cacheWrite: num(), cost: num() };
 
 /** Each conversation's ledger as reported last. The row with key "" says the conversation is known. */
@@ -66,6 +73,10 @@ export const UsageStore = usagePlugin.local("store", {
 		hours: queries(SpendRow, { all: obj({}) }),
 		isOn: method(obj({}), bool()),
 		setOn: method(obj({ on: bool() })),
+		addresses: queries(obj({ address: str() }), { one: obj({}) }),
+		/** The dashboard's address, `""` for none. */
+		address: method(obj({}), str()),
+		setAddress: method(obj({ address: str() })),
 		/** Counts what `ledger` grew by since its last report; `names` are the providers' names by id. */
 		report: method(
 			obj({
@@ -84,6 +95,7 @@ type Counts = Record<(typeof FIELDS)[number], number>;
 export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(UsageStore, (_params, self) => {
 		const settings = self.table(Settings);
+		const dashboards = self.table(Dashboards);
 		const ledgers = self.table(Ledgers);
 		const hours = self.table(Hours);
 		let prunedAt = 0;
@@ -117,6 +129,17 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				self.tx(async (tx) => {
 					const since = (await tx.get(settings, STATE))?.since ?? NO_TIME;
 					tx.put(settings, { ...STATE, on, since });
+					return null;
+				}, ctx),
+			addresses: self.queries(
+				dashboards,
+				{ map: ({ address }) => ({ address }), reads: ["address"] },
+				{ one: (_args: object) => query(Dashboards).where((row) => eq(row.id, STATE.id)) },
+			),
+			address: (_args, ctx) => self.tx(async (tx) => (await tx.get(dashboards, STATE))?.address ?? "", ctx),
+			setAddress: ({ address }, ctx) =>
+				self.tx(async (tx) => {
+					tx.put(dashboards, { ...STATE, address });
 					return null;
 				}, ctx),
 			report: ({ session, conversation, ledger, names }, ctx) =>

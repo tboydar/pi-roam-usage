@@ -19,6 +19,7 @@ import {
 	type TestServer,
 } from "@earendil-works/pi-roam/v1/testing";
 import { SessionUsage } from "../plugin/contract.ts";
+import { DASHBOARD, DASHBOARD_URL, dashboardAnswer, PRIVATE } from "./dashboard-fakes.ts";
 import { CLAUDE_URL, CODEX_URL, claudeAnswer, codexAnswer, fakeProviders, GO_URL, SECRETS } from "./fakes.ts";
 import { signIn } from "./pi.ts";
 
@@ -27,7 +28,8 @@ const ROOT = fileURLToPath(new URL("../plugin/", import.meta.url));
 const DETAILS = fileURLToPath(new URL("../../details/plugin/", import.meta.url));
 
 const RAIL = `document.querySelector("[data-coding-rail]")`;
-const LINK = `[...document.querySelectorAll("[data-coding-rail] a")].filter((one) => one.textContent.trim() === "Usage")`;
+/** The item's name is one for the whole Pi, as with Pi's own; in another language a word for what it is may follow. */
+const LINK = `[...document.querySelectorAll("[data-coding-rail] a")].filter((one) => one.textContent.trim().startsWith("Usage"))`;
 const SWITCH = `document.querySelector('[data-usage-page] [role="switch"]')`;
 /** What of the page sticks out sideways of what shows it. */
 const WIDER = `(() => {
@@ -52,6 +54,67 @@ async function fromRail(page: Page, narrow: boolean): Promise<void> {
 	await b.evaluate(`${LINK}[0].click()`);
 	await b.wait(`${SWITCH} !== null`);
 	if (narrow) await b.wait(`document.querySelector("[data-coding-drawer]") === null`);
+}
+
+for (const [name, viewport, colorScheme, acceptLanguage, words] of [
+	[
+		"en",
+		DESKTOP,
+		"light",
+		"en",
+		["Reset vouchers", "Full reset", "expires soon", "Not known: Grok", "last try failed"],
+	],
+	[
+		"zh-hant",
+		PHONE,
+		"dark",
+		"zh-TW,zh",
+		["重置券", "完整重置（每週 + 5 小時）", "即將到期", "未取得資料：Grok", "最近一次抓取失敗"],
+	],
+] as const) {
+	it(`shows the owner's dashboard once its address is entered (${name})`, { skip: BROWSER_SKIP }, async () => {
+		const fake = fakeProviders({ [DASHBOARD_URL]: dashboardAnswer() });
+		const page = await openPage({ plugins: [ROOT], as: owner, viewport, colorScheme }, context);
+		try {
+			const { browser: b } = page;
+			const userAgent = await b.evaluate<string>("navigator.userAgent");
+			await b.call("Emulation.setUserAgentOverride", { userAgent, acceptLanguage });
+			await fromRail(page, viewport === PHONE);
+			await b.wait(`document.querySelector("[data-usage-dashboard='none'] input") !== null`);
+			assert.equal(await b.evaluate(`document.querySelector("[data-usage-vouchers], [data-usage-services]")`), null);
+			const enter = async (address: string) => {
+				await b.evaluate(`document.querySelector("[data-usage-dashboard] input").focus()`);
+				await b.evaluate(`document.querySelector("[data-usage-dashboard] input").select()`);
+				await b.call("Input.insertText", { text: address });
+				await b.wait(`document.querySelector("[data-usage-dashboard-save]").disabled === false`);
+				await b.evaluate(`document.querySelector("[data-usage-dashboard-save]").click()`);
+			};
+			await enter("http://usage.example.com");
+			await b.wait(`document.querySelector("[data-usage-dashboard]").innerText.includes("#")`);
+			assert.equal(fake.asked.length, 0);
+			await enter(DASHBOARD);
+			await b.wait(`document.querySelectorAll("[data-usage-service]").length === 7`);
+			await b.wait(`document.querySelectorAll("[data-usage-voucher]").length === 2`);
+			assert.equal(await b.evaluate(`document.querySelectorAll("[data-usage-voucher='soon']").length`), 1);
+			const text = await b.evaluate<string>(`document.querySelector("[data-usage-page]").innerText`);
+			for (const one of words) assert.ok(text.includes(one), `${one} in ${text}`);
+			for (const secret of PRIVATE) assert.ok(!text.includes(secret));
+			assert.deepEqual(await b.evaluate(WIDER), []);
+			await settled();
+			await b.screenshot(join(SHOTS, `usage-dashboard-${name}.png`));
+			await b.evaluate(`document.querySelector("[data-usage-services]").scrollIntoView()`);
+			await settled();
+			await b.screenshot(join(SHOTS, `usage-dashboard-${name}-services.png`));
+			await b.evaluate(`document.querySelector("[data-usage-dashboard]").scrollIntoView()`);
+			await settled();
+			await b.screenshot(join(SHOTS, `usage-dashboard-${name}-setting.png`));
+			await b.evaluate(`document.querySelector("[data-usage-dashboard-remove]").click()`);
+			await b.wait(`document.querySelector("[data-usage-vouchers], [data-usage-services]") === null`);
+		} finally {
+			await page.close(context);
+			fake.restore();
+		}
+	});
 }
 
 for (const [name, viewport, colorScheme] of [
@@ -126,7 +189,7 @@ for (const [name, viewport, colorScheme] of [
 				await b.wait(`document.querySelector("[data-usage-page]") === null && ${RAIL} !== null`);
 
 				// The address the page had as an app of its own.
-				await page.open("/?app=local.usage.usage");
+				await page.open("/?app=tboydar.usage.usage");
 				await b.wait(`document.querySelector("[data-usage-figure]") !== null`);
 				await settled();
 				await b.screenshot(join(SHOTS, `usage-${name}-old-address.png`));
@@ -247,7 +310,7 @@ for (const [name, viewport, colorScheme] of [
 async function opened(b: Page["browser"], session: string): Promise<void> {
 	await b.wait(`document.querySelector("[data-usage-plan]")?.checkVisibility() === true`);
 	const path = await b.evaluate<string>("location.pathname");
-	assert.ok(path.includes(session) && path.includes("~side/local.usage.page"), path);
+	assert.ok(path.includes(session) && path.includes("~side/tboydar.usage.page"), path);
 }
 
 /** Lets drawers, popovers and the title bar finish moving before a picture. */

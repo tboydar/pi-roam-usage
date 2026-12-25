@@ -1,7 +1,7 @@
-// What the agents' tool answers: a plan's limits in plain English, with nothing left to interpret.
+// What the agents' tools answer: limits in plain English, with nothing left to interpret.
 
 import type { Static } from "@earendil-works/pi-roam/v1";
-import type { LimitProblem, PlanForAgents, PlanLimits } from "./contract.ts";
+import type { DashboardForAgents, DashboardReading, LimitProblem, PlanForAgents, PlanLimits } from "./contract.ts";
 import { isCurrent, limitName } from "./limit-names.ts";
 
 const PROBLEMS: Record<LimitProblem, string> = {
@@ -40,4 +40,62 @@ export function forAgents(plan: PlanLimits, now: number): Static<typeof PlanForA
 		...(plan.readAt === undefined ? {} : { readAt: new Date(plan.readAt).toISOString() }),
 		...(plan.problem === undefined ? {} : { problem: PROBLEMS[plan.problem] }),
 	};
+}
+
+const NO_DASHBOARD = "The owner entered no usage dashboard on the Usage page, so nothing is known; don't guess.";
+const DASHBOARD_NOTE =
+	"As the owner's own dashboard reports it. `stale`: its last try for that service failed, so say how old `updatedAt` " +
+	"is. `resetVouchers` are resets the person may redeem by hand at the provider before they expire; `known: false` " +
+	"means the dashboard couldn't tell, not that there are none. Nothing here can redeem one.";
+
+/** The dashboard's last reading; `entered`: whether the owner entered one. */
+export function dashboardForAgents(
+	entered: boolean,
+	{ services, readAt, problem }: DashboardReading,
+	now: number,
+): Static<typeof DashboardForAgents> {
+	if (!entered) return { services: [], note: NO_DASHBOARD };
+	const failed = problem === undefined ? "" : ` The last read of the dashboard failed (${problem}); see \`readAt\`.`;
+	return {
+		services: services.map(({ name, plan, limits, vouchers, updatedAt, failing }) => ({
+			service: name,
+			...(plan === undefined ? {} : { plan }),
+			limits: limits
+				.filter((limit) => isCurrent(limit, now))
+				.map(({ label, usedPercent, detail, resetsAt, resetText }) => ({
+					limit: label,
+					...(usedPercent === undefined
+						? {}
+						: {
+								usedPercent: Math.round(usedPercent * 10) / 10,
+								leftPercent: Math.round((100 - usedPercent) * 10) / 10,
+							}),
+					...(detail === undefined ? {} : { detail }),
+					...(resetsAt === undefined ? {} : { resetsAt: iso(resetsAt) }),
+					...(resetText === undefined ? {} : { resetText }),
+				})),
+			...(vouchers === undefined
+				? {}
+				: {
+						resetVouchers: {
+							known: vouchers.known,
+							count: vouchers.count,
+							items: vouchers.items
+								.filter(({ expiresAt }) => expiresAt === undefined || expiresAt > now)
+								.map(({ title, expiresAt }) => ({
+									title,
+									...(expiresAt === undefined ? {} : { expiresAt: iso(expiresAt) }),
+								})),
+						},
+					}),
+			...(updatedAt === undefined ? {} : { updatedAt: iso(updatedAt) }),
+			stale: failing,
+		})),
+		...(readAt === undefined ? {} : { readAt: iso(readAt) }),
+		note: DASHBOARD_NOTE + failed,
+	};
+}
+
+function iso(at: number): string {
+	return new Date(at).toISOString();
 }

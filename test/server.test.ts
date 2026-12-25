@@ -26,6 +26,7 @@ import {
 	UsageDoc,
 } from "@earendil-works/pi-roam/v1/worker";
 import { type PlanLimits, SessionUsage, Usage } from "../plugin/contract.ts";
+import { DASHBOARD, DASHBOARD_URL, dashboardAnswer, PRIVATE } from "./dashboard-fakes.ts";
 import {
 	ACCOUNT,
 	CLAUDE_TOKEN,
@@ -50,7 +51,12 @@ let owner: PagePerson;
 let fake: ReturnType<typeof fakeProviders>;
 
 beforeEach(async () => {
-	fake = fakeProviders({ [CLAUDE_URL]: claudeAnswer(), [CODEX_URL]: codexAnswer(), [GO_URL]: goAnswer() });
+	fake = fakeProviders({
+		[CLAUDE_URL]: claudeAnswer(),
+		[CODEX_URL]: codexAnswer(),
+		[GO_URL]: goAnswer(),
+		[DASHBOARD_URL]: dashboardAnswer(),
+	});
 	t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
 	owner = await machineOwner(t, context);
 });
@@ -128,13 +134,57 @@ it("lets nobody but an owner or a session's worker in", async () => {
 it("answers an agent, and says when reading is off", async () => {
 	await signIn(t, owner, "anthropic", "Claude Max", context);
 	h = await testHarness(t, { plugins: [ROOT] }, context);
-	const off = await script("return await tools.local__usage__tools__limits({});");
+	const off = await script("return await tools.tboydar__usage__tools__limits({});");
 	assert.match(off, /switched off/);
 	assert.equal(fake.asked.length, 0);
 	await as(owner, async (ctx) => (await ctx.get(Usage, {})).setOn({ on: true }, ctx));
-	const on = await script("return await tools.local__usage__tools__limits({});");
+	const on = await script("return await tools.tboydar__usage__tools__limits({});");
 	assert.match(on, /"limit":\s*"Weekly Opus",\s*"usedPercent":\s*97,\s*"leftPercent":\s*3/, on);
 	for (const secret of SECRETS) assert.ok(!on.includes(secret));
+});
+
+it("reads the owner's dashboard once its address is entered, apart from the plans' switch, and keeps the address", async () => {
+	await signIn(t, owner, "anthropic", "Claude Max", context);
+	await as(owner, async (ctx) => {
+		const usage = await ctx.get(Usage, {});
+		await usage.refresh({}, ctx);
+		assert.deepEqual([usage.dashboardAddress.value, usage.dashboard.value.services], ["", []]);
+		assert.equal(fake.asked.length, 0);
+		await assert.rejects(usage.setDashboard({ address: "http://usage.example.com" }, ctx));
+
+		await usage.setDashboard({ address: `${DASHBOARD}/api/usage` }, ctx);
+		const { services } = await until(usage.dashboard, (now) => now.services.length > 0, within("the dashboard", ctx));
+		assert.equal(services.length, 7);
+		await until(usage.dashboardAddress, (now) => now === DASHBOARD, within("the address", ctx));
+		assert.deepEqual(
+			fake.asked.map(({ url }) => url),
+			[DASHBOARD_URL],
+			"the plans stay unread",
+		);
+		assert.equal(fake.asked[0]!.headers.get("authorization"), null);
+		for (const secret of [...PRIVATE, ...SECRETS]) assert.ok(!JSON.stringify(services).includes(secret), secret);
+
+		await usage.setDashboard({ address: "" }, ctx);
+		await until(usage.dashboard, (now) => now.services.length === 0, within("forgotten", ctx));
+		await usage.refresh({}, ctx);
+		assert.equal(fake.asked.length, 1);
+	});
+	const eve = await person(t, { name: "Eve" }, context);
+	await assert.rejects(as(eve, async (ctx) => (await ctx.get(Usage, {})).setDashboard({ address: DASHBOARD }, ctx)));
+});
+
+it("answers an agent from the dashboard, and says when there is none", async () => {
+	h = await testHarness(t, { plugins: [ROOT] }, context);
+	const none = await script("return await tools.tboydar__usage__tools__dashboard({});");
+	assert.match(none, /entered no usage dashboard/);
+	assert.equal(fake.asked.length, 0);
+	await as(owner, async (ctx) => (await ctx.get(Usage, {})).setDashboard({ address: DASHBOARD }, ctx));
+	const told = await script("return await tools.tboydar__usage__tools__dashboard({});");
+	assert.match(told, /"service":\s*"Codex Pro"/, told);
+	assert.match(told, /"leftPercent":\s*4\b/);
+	assert.match(told, /Full reset \(Weekly \+ 5 hr\)/);
+	assert.match(told, /"resetText":\s*"Monday at 8:00 AM"/);
+	for (const secret of PRIVATE) assert.ok(!told.includes(secret));
 });
 
 it("counts what a conversation uses from the plugin's first sight of it, each request once", async () => {

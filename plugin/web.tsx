@@ -51,6 +51,7 @@ export default defineFacet((_host, self) => {
 		switches: USAGE_SWITCHES,
 		labels: {
 			limits: { label: messages.message("toolLimits"), line: messages.message("toolLimitsNote") },
+			dashboard: { label: messages.message("toolDashboard"), line: messages.message("toolDashboardNote") },
 		},
 	});
 });

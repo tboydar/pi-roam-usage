@@ -10,9 +10,9 @@ import type { LimitSource } from "./limit-sources.ts";
 export const POLL_MS = 5 * 60 * 1000;
 /** The shortest time between two requests a person's Refresh makes. */
 export const REFRESH_GAP_MS = 30 * 1000;
-const LONGEST_WAIT_MS = 60 * 60 * 1000;
-const LONGEST_HOLD_MS = 24 * 60 * 60 * 1000;
-const REQUEST_MS = 15 * 1000;
+export const LONGEST_WAIT_MS = 60 * 60 * 1000;
+export const LONGEST_HOLD_MS = 24 * 60 * 60 * 1000;
+export const REQUEST_MS = 15 * 1000;
 const ANSWER_MAX = 256 * 1024;
 
 /** A sign-in to a plan, and how to get one request's token from Pi (or why there is none). */
@@ -123,7 +123,7 @@ export class LimitsReader {
 				response.body?.cancel().catch(() => {});
 				return refusal(response, read.noPlanStatus, this.#now());
 			}
-			text = await limited(response);
+			text = await limitedText(response);
 		} catch {
 			return { problem: "unreachable" };
 		}
@@ -159,14 +159,14 @@ function refusal({ status, headers }: Response, noPlanStatus: number | undefined
 }
 
 /** `Retry-After`: seconds, or a date. */
-function retryAfter(value: string | null, now: number): number | undefined {
+export function retryAfter(value: string | null, now: number): number | undefined {
 	if (value === null) return undefined;
 	const ms = /^\d+$/.test(value.trim()) ? Number(value) * 1000 : Date.parse(value) - now;
 	return Number.isFinite(ms) && ms > 0 ? ms : undefined;
 }
 
 /** The answer's text; a body far larger than these answers are is refused. */
-async function limited(response: Response): Promise<string> {
+export async function limitedText(response: Response): Promise<string> {
 	const decoder = new TextDecoder();
 	let size = 0;
 	let text = "";

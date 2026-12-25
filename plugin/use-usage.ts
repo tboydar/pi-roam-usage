@@ -5,7 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { type LimitWindow, Usage } from "./contract.ts";
 
 const PLANS = ["on", "plans"] as const;
-const ALL = ["on", "plans", "since", "hours"] as const;
+const ALL = ["on", "plans", "since", "hours", "dashboardAddress", "dashboard"] as const;
 const PARAMS = {};
 
 function subscribe(changed: () => void): () => void {
@@ -46,6 +46,6 @@ export function useNow(): number {
 }
 
 /** How a limit is marked: from 80% a warning, from 95% as good as gone (as the composer marks a full context). */
-export function semanticOf({ usedPercent }: LimitWindow): "neutral" | "warning" | "negative" {
+export function semanticOf({ usedPercent }: Pick<LimitWindow, "usedPercent">): "neutral" | "warning" | "negative" {
 	return usedPercent < 80 ? "neutral" : usedPercent < 95 ? "warning" : "negative";
 }

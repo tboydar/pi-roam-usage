@@ -31,7 +31,14 @@ import {
 	switchedTools,
 	switchesTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { type LedgerLine, PlanForAgents, SessionUsage, USAGE_SWITCHES, UsageToolsKind } from "./contract.ts";
+import {
+	DashboardForAgents,
+	type LedgerLine,
+	PlanForAgents,
+	SessionUsage,
+	USAGE_SWITCHES,
+	UsageToolsKind,
+} from "./contract.ts";
 import { usagePlugin } from "./plugin.ts";
 
 export default defineFacet((host, self) => {
@@ -39,10 +46,11 @@ export default defineFacet((host, self) => {
 	contribute(host, usagePlugin.id("ledger-reports"), (part) => {
 		part.contribute(HarnessPlugins, [ledgerReports(part.registry(WorkerRuntime).value.host)]);
 	});
-	switchedTools(self, UsageToolsKind, [limitsTool()]);
+	switchedTools(self, UsageToolsKind, [limitsTool(), dashboardTool()]);
 	switchesTools(self, UsageToolsKind, {
 		description:
-			"Usage: how much of the person's Claude, Codex and OpenCode Go plans is used, and when limits reset.",
+			"Usage: how much of the person's Claude, Codex and OpenCode Go plans is used and when limits reset, and what " +
+			"their own usage dashboard says of all their subscriptions and reset vouchers.",
 		names: USAGE_SWITCHES,
 		seed: "Usage",
 	});
@@ -60,6 +68,21 @@ function limitsTool() {
 		replay: "safe",
 		execute: async (_args, _api, context) =>
 			answered(await chord(async (ctx) => (await ctx.get(SessionUsage, {})).limits({}, ctx), context)),
+	});
+}
+
+function dashboardTool() {
+	return defineTool({
+		name: agentTool(UsageToolsKind.name, "dashboard"),
+		description:
+			"Every subscription on the owner's own usage dashboard: per service its limits (percent used and left, reset " +
+			"time in UTC), its reset vouchers with their expiry, and how old the data is. Use it to say which subscription " +
+			"to use first or which voucher expires next. It only reads. Read `note`.",
+		parameters: obj({}),
+		structuredOutputSchema: DashboardForAgents,
+		replay: "safe",
+		execute: async (_args, _api, context) =>
+			answered(await chord(async (ctx) => (await ctx.get(SessionUsage, {})).dashboard({}, ctx), context)),
 	});
 }
 

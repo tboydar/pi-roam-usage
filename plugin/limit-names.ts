@@ -17,7 +17,7 @@ function spanName(hours: number): string {
 }
 
 /** Whether `window`'s percent still says something at `now`: past its reset it is an old window's. */
-export function isCurrent(window: LimitWindow, now: number): boolean {
+export function isCurrent(window: Pick<LimitWindow, "resetsAt">, now: number): boolean {
 	return window.resetsAt === undefined || window.resetsAt > now;
 }
 

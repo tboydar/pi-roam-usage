@@ -16,13 +16,15 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useId, useRef } from "react";
 import type { PlanLimits, Usage } from "./contract.ts";
+import { ServicesSection, VoucherSection } from "./dashboard-sections.tsx";
+import { DashboardSetting } from "./dashboard-setting.tsx";
 import { messages } from "./messages.ts";
 import { PlanCard } from "./plan-card.tsx";
 import { Spend } from "./spend.tsx";
 import styles from "./usage.module.css";
 import { useNow, useOwner, useUsage } from "./use-usage.ts";
 
-type HeldUsage = Held<typeof Usage, readonly ["on", "plans", "since", "hours"]>;
+type HeldUsage = Held<typeof Usage, readonly ["on", "plans", "since", "hours", "dashboardAddress", "dashboard"]>;
 
 export function UsagePage() {
 	const { t } = useMessages(messages);
@@ -54,7 +56,7 @@ export function UsagePane() {
 
 function Shown({ held }: { readonly held: HeldUsage }) {
 	const { t } = useMessages(messages);
-	const { on, plans, since, hours } = held.data;
+	const { on, plans, since, hours, dashboardAddress: address, dashboard } = held.data;
 	const now = useNow();
 	const turn = useAction(held);
 	const root = useRef<HTMLDivElement>(null);
@@ -79,6 +81,7 @@ function Shown({ held }: { readonly held: HeldUsage }) {
 	);
 	return (
 		<div className={styles.sections} ref={root}>
+			{address === "" ? null : <VoucherSection now={now} reading={dashboard} />}
 			{on ? (
 				<Limits held={held} now={now} plans={plans} turning={turn.pending} />
 			) : (
@@ -87,6 +90,7 @@ function Shown({ held }: { readonly held: HeldUsage }) {
 					{reading}
 				</section>
 			)}
+			{address === "" ? null : <ServicesSection address={address} held={held} now={now} reading={dashboard} />}
 			<Spend now={now} rows={hours.rows} since={since} />
 			{on ? (
 				<section>
@@ -94,6 +98,7 @@ function Shown({ held }: { readonly held: HeldUsage }) {
 					{reading}
 				</section>
 			) : null}
+			<DashboardSetting address={address} held={held} />
 		</div>
 	);
 }

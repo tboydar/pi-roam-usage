@@ -1,6 +1,7 @@
 // The texts people read.
 import { formatNumber, formatTime } from "@earendil-works/pi-roam/v1";
 import { limitName } from "./limit-names.ts";
+import { zhHant } from "./messages-zh-hant.ts";
 import { usagePlugin } from "./plugin.ts";
 
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
@@ -77,6 +78,39 @@ export const messages = usagePlugin.messages({
 		consentRest:
 			"These are the providers' own addresses, but they are undocumented: they can change or refuse at any time. Reading uses none of your plan. No page, agent or log gets a token, only percents and times.",
 
+		vouchers: "Reset vouchers",
+		vouchersNote: "Shown only: nothing here redeems one. You do that yourself, at the provider.",
+		voucherTitle: (title: string) => (title === "" ? "Reset voucher" : title),
+		voucherExpires: (at: number, now: number) => `Expires in ${duration(at - now)} (${moment(at, now)})`,
+		voucherSoon: "expires soon",
+		voucherNoExpiry: "No expiry reported",
+		voucherMore: (count: number) => `${formatNumber(count)} more`,
+		voucherNone: (names: readonly string[]) => `None left: ${names.join(", ")}.`,
+		voucherUnknown: (names: readonly string[]) => `Not known: ${names.join(", ")}. That doesn't mean none.`,
+
+		services: "Other subscriptions",
+		servicesFrom: (host: string) => `From ${host}.`,
+		servicesRead: (at: number, now: number) => `Read at ${moment(at, now)}.`,
+		noServices: "The dashboard lists no subscriptions.",
+		dataFrom: (at: number, now: number) => `Data from ${moment(at, now)}`,
+		serviceFailing: "The dashboard's last try failed. This is its last good reading.",
+		serviceNoLimits: "Reports no limits",
+		usedDetail: (used: number, detail: string) => `${percent(used)} used (${detail})`,
+		resetText: (words: string) => `Reset as the provider words it: ${words}`,
+		dashboardFailed: (status: number) => `The dashboard gave no data (HTTP ${status}).`,
+		dashboardWait: (until: number, now: number) =>
+			`The dashboard asked to wait. Next try after ${moment(until, now)}.`,
+		dashboardUnreachable: "The dashboard couldn't be reached. Check its address.",
+		dashboardUnreadable: "The answer from this address couldn't be read. It may be no usage dashboard.",
+
+		dashboard: "Usage dashboard",
+		dashboardAddress: "Address",
+		save: "Save",
+		removeDashboard: "Remove",
+		dashboardNote:
+			"Optional. This Pi's server reads /api/usage at this address about every five minutes while you look at Pi, or when an agent asks. It sends no token and nothing about you. Agents can read the same, unless you switch that tool off in Settings.",
+		badAddress: "Enter an https:// address without a sign-in, a query or a # part.",
+
 		spend: "Used by Pi",
 		spendNote:
 			"What this Pi's own sessions used, at API prices. A plan doesn't bill these amounts, and use in other apps isn't here.",
@@ -107,5 +141,9 @@ export const messages = usagePlugin.messages({
 		toolsHidden: "Disabled here: agents here and below can't read plan limits.",
 		toolLimits: "Read plan limits",
 		toolLimitsNote: "Works only while the owner has reading switched on on the Usage page.",
+		toolDashboard: "Read the usage dashboard",
+		toolDashboardNote:
+			"All subscriptions and reset vouchers. Works only once the owner entered an address on the Usage page.",
 	},
+	"zh-Hant": zhHant,
 });

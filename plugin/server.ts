@@ -4,6 +4,7 @@ import {
 	constant,
 	defineFacet,
 	deny,
+	invalid,
 	NO_TIME,
 	type PiRoamPrincipal,
 	reportError,
@@ -14,9 +15,12 @@ import {
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { admitOwner, callerKey, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
-import { forAgents, OFF_NOTE, ON_NOTE } from "./agent-words.ts";
+import { dashboardForAgents, forAgents, OFF_NOTE, ON_NOTE } from "./agent-words.ts";
 import { SessionUsage, USAGE_SWITCHES, Usage, UsagePageKind, UsageToolsKind } from "./contract.ts";
+import { dashboardAddress } from "./dashboard.ts";
+import { DashboardSource, serveDashboard } from "./dashboard-server.ts";
 import { Limits, serveLimits } from "./limits.ts";
+import { messages } from "./messages.ts";
 import { usagePlugin } from "./plugin.ts";
 import { serveStore, split, UsageStore } from "./store.ts";
 
@@ -28,6 +32,7 @@ const Switches = usagePlugin.thingValue(UsageToolsKind, "switches", switchesValu
 export default defineFacet((host) => {
 	serveStore(host);
 	serveLimits(host);
+	serveDashboard(host);
 	// Nothing to serve: what the page shows is `Usage`, below.
 	thingServer(host, UsagePageKind, { implement: () => ({}) });
 	serveToolSwitches(host, UsageToolsKind, USAGE_SWITCHES, Switches);
@@ -37,12 +42,16 @@ export default defineFacet((host) => {
 		(_params, _principal, _admitted, self) => {
 			const store = self.get(UsageStore, {});
 			const limits = self.get(Limits, {});
+			const dashboard = self.get(DashboardSource, {});
+			const address = self.liveQuery(store.addresses.one, {}, { first: 1 });
 			const setting = self.liveQuery(store.settings.one, {}, { first: 1 });
 			self.onLive(async (ctx) => {
 				for (;;) {
-					await limits.read({ force: false }, ctx).catch((error: unknown) => {
-						if (ctx.abortSignal?.aborted !== true) reportError("usage: reading limits", error, ctx);
-					});
+					await Promise.all([limits.read({ force: false }, ctx), dashboard.read({ force: false }, ctx)]).catch(
+						(error: unknown) => {
+							if (ctx.abortSignal?.aborted !== true) reportError("usage: reading limits", error, ctx);
+						},
+					);
 					await sleep(LOOK_MS, ctx);
 				}
 			});
@@ -50,6 +59,8 @@ export default defineFacet((host) => {
 				on: self.derive([setting], ([{ rows }]) => rows[0]?.on ?? false),
 				since: self.derive([setting], ([{ rows }]) => rows[0]?.since ?? NO_TIME),
 				plans: limits.plans,
+				dashboardAddress: self.derive([address], ([{ rows }]) => rows[0]?.address ?? ""),
+				dashboard: dashboard.reading,
 				// Whole: at most a month of hours, a row per model used in one.
 				hours: self.list("hours", [[store.hours.all, {}]]).value,
 				setOn: async ({ on }, ctx) => {
@@ -59,7 +70,17 @@ export default defineFacet((host) => {
 					return null;
 				},
 				refresh: async (_args, ctx) => {
-					await limits.read({ force: true }, ctx);
+					await Promise.all([limits.read({ force: true }, ctx), dashboard.read({ force: true }, ctx)]);
+					return null;
+				},
+				setDashboard: async ({ address: typed }, ctx) => {
+					const kept = dashboardAddress(typed);
+					if (kept === undefined)
+						throw invalid("args", "usage: not a dashboard's address", {
+							message: messages.message("badAddress"),
+						});
+					await store.setAddress({ address: kept }, ctx);
+					await dashboard.read({ force: false }, ctx);
 					return null;
 				},
 			};
@@ -73,6 +94,7 @@ export default defineFacet((host) => {
 			const store = self.get(UsageStore, {});
 			const limits = self.get(Limits, {});
 			const things = self.get(Things, {});
+			const source = self.get(DashboardSource, {});
 			// A session's id is its workspace's.
 			const workspace = session as string as WorkspaceId;
 			return {
@@ -89,6 +111,11 @@ export default defineFacet((host) => {
 						if (answer?.ticks.includes("use")) plans.push(forAgents(plan, Date.now()));
 					}
 					return { plans, note: ON_NOTE };
+				},
+				dashboard: async (_args, ctx) => {
+					const kept = await store.address({}, ctx);
+					await source.read({ force: false }, ctx);
+					return dashboardForAgents(kept !== "", source.reading.value, Date.now());
 				},
 				report: async ({ conversation, ledger }, ctx) => {
 					const providers = new Set(ledger.map(({ key }) => split(key).provider).filter((id) => id !== ""));

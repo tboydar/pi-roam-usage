@@ -79,6 +79,50 @@ export const PlanLimits = obj({
 });
 export type PlanLimits = Static<typeof PlanLimits>;
 
+/** A reset a provider gave to use by hand, before it expires. */
+export const Voucher = obj({ title: str(), expiresAt: opt(EpochMs) });
+export type Voucher = Static<typeof Voucher>;
+
+/** A service's vouchers. Not `known`: the dashboard couldn't tell, which is not none. `count` may exceed `items`. */
+export const Vouchers = obj({ known: bool(), count: int(), items: arr(Voucher) });
+export type Vouchers = Static<typeof Vouchers>;
+
+/** One limit as the dashboard words it. `resetText`: the provider's own words where the time isn't known. */
+export const ServiceLimit = obj({
+	label: str(),
+	usedPercent: opt(num({ min: 0, max: 100 })),
+	detail: opt(str()),
+	resetsAt: opt(EpochMs),
+	resetText: opt(str()),
+});
+export type ServiceLimit = Static<typeof ServiceLimit>;
+
+/** A subscription on the owner's dashboard. `failing`: the dashboard's last try failed, so this is an older reading. */
+export const DashboardService = obj({
+	id: str(),
+	name: str(),
+	plan: opt(str()),
+	limits: arr(ServiceLimit),
+	vouchers: opt(Vouchers),
+	updatedAt: opt(EpochMs),
+	failing: bool(),
+});
+export type DashboardService = Static<typeof DashboardService>;
+
+/** Why there is no newer reading of the dashboard. */
+export const DashboardProblem = oneOf("refused", "rateLimited", "unreachable", "failed", "unreadable");
+export type DashboardProblem = Static<typeof DashboardProblem>;
+
+/** The last good reading of the dashboard (`readAt`, `services`), and why there is no newer one. */
+export const DashboardReading = obj({
+	services: arr(DashboardService),
+	readAt: opt(EpochMs),
+	problem: opt(DashboardProblem),
+	status: opt(int()),
+	retryAt: opt(EpochMs),
+});
+export type DashboardReading = Static<typeof DashboardReading>;
+
 /** What Pi used of one model in one hour (`hour`: hours since 1970). `provider` is empty for a tool's own spend. */
 export const SpendRow = obj({
 	hour: int(),
@@ -106,10 +150,15 @@ export const Usage = usagePlugin.remote("usage", {
 		/** When Pi began counting its own use; 0: nothing counted yet. */
 		since: EpochMs,
 		hours: listOf(SpendRow),
+		/** The owner's dashboard; `""`: none, and nothing is asked. */
+		dashboardAddress: str(),
+		dashboard: DashboardReading,
 	},
 	methods: {
 		setOn: method(obj({ on: bool() })),
 		refresh: method(obj({})),
+		/** Keeps the dashboard's address (`""`: none any more) and reads it. */
+		setDashboard: method(obj({ address: str({ max: 300 }) })),
 	},
 });
 
@@ -134,6 +183,34 @@ export const PlanForAgents = obj({
 	problem: opt(str()),
 });
 
+/** What an agent is told of the dashboard. */
+export const DashboardForAgents = obj({
+	services: arr(
+		obj({
+			service: str(),
+			plan: opt(str()),
+			limits: arr(
+				obj({
+					limit: str(),
+					usedPercent: opt(num()),
+					leftPercent: opt(num()),
+					detail: opt(str()),
+					resetsAt: opt(str()),
+					/** As the provider words it, where the time isn't known. */
+					resetText: opt(str()),
+				}),
+			),
+			resetVouchers: opt(
+				obj({ known: bool(), count: int(), items: arr(obj({ title: str(), expiresAt: opt(str()) })) }),
+			),
+			updatedAt: opt(str()),
+			stale: bool(),
+		}),
+	),
+	readAt: opt(str()),
+	note: str(),
+});
+
 /** A session worker's side: its agents' question, and its conversations' ledgers. */
 export const SessionUsage = usagePlugin.remote("session", {
 	version: 1,
@@ -143,11 +220,12 @@ export const SessionUsage = usagePlugin.remote("session", {
 	state: {},
 	methods: {
 		limits: method(obj({}), obj({ plans: arr(PlanForAgents), note: str() })),
+		dashboard: method(obj({}), DashboardForAgents),
 		report: method(obj({ conversation: str({ min: 1, max: 200 }), ledger: arr(LedgerLine, { max: 500 }) })),
 	},
 });
 
-export const USAGE_SWITCHES = ["limits"] as const;
+export const USAGE_SWITCHES = ["limits", "dashboard"] as const;
 
-/** The agents' tool (`local__usage__tools__limits`). */
+/** The agents' tools (`tboydar__usage__tools__limits` and `…__dashboard`). */
 export const UsageToolsKind = usagePlugin.thing("tools", toolSwitches(USAGE_SWITCHES, "Usage"));
