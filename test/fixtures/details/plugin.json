@@ -1,0 +1,7 @@
+{
+	"name": "fixture.details",
+	"version": "0.1.0",
+	"title": "Details fixture",
+	"description": "Stands in for local.details in tests: serves its sections registry and records what other plugins contribute.",
+	"icon": "info"
+}

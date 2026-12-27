@@ -22,6 +22,7 @@ import { SessionUsage } from "../plugin/contract.ts";
 import { DASHBOARD, DASHBOARD_URL, dashboardAnswer, PRIVATE } from "./dashboard-fakes.ts";
 import { CLAUDE_URL, CODEX_URL, claudeAnswer, codexAnswer, fakeProviders, GO_URL, SECRETS } from "./fakes.ts";
 import { signIn } from "./pi.ts";
+import { watchReports } from "./reports.ts";
 
 const ROOT = fileURLToPath(new URL("../plugin/", import.meta.url));
 /** The details panel, built beside this plugin: its section is looked at when it is there. */
@@ -305,6 +306,55 @@ for (const [name, viewport, colorScheme] of [
 			fake.restore();
 		}
 	});
+
+/** Stands in for the details panel when it is not built beside this plugin: same registry, its own reader. */
+const FIXTURE_DETAILS = fileURLToPath(new URL("./fixtures/details/", import.meta.url));
+
+/** The host prints a wait that outlives five seconds; leave room for it, then a little more to see whether it repeats. */
+function waited(ms: number): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+it(
+	"adds no details section without local.details, and reports no undeclared registry",
+	{ skip: BROWSER_SKIP },
+	async () => {
+		const page = await openPage({ plugins: [ROOT], as: owner, viewport: DESKTOP }, context);
+		const watch = await watchReports(page.browser);
+		try {
+			await page.open("/?app=pi.coding.app");
+			await waited(8000);
+			await watch.done();
+			const undeclared = watch.reports.filter((report) => report.kind === "registry_undeclared");
+			assert.deepEqual(undeclared, [], "nothing contributed to a registry no one serves");
+			const unbound = watch.reports.filter((report) => report.kind === "unbound_long");
+			assert.equal(unbound.length, 1, JSON.stringify(watch.reports));
+			assert.equal(unbound[0]?.waitingFor, "registry local.details.sections");
+		} finally {
+			await watch.done();
+			await page.close(context);
+		}
+	},
+);
+
+it("adds its limits section once when local.details serves the registry", { skip: BROWSER_SKIP }, async () => {
+	const page = await openPage({ plugins: [ROOT, FIXTURE_DETAILS], as: owner, viewport: DESKTOP }, context);
+	const watch = await watchReports(page.browser);
+	try {
+		await page.open("/?app=pi.coding.app");
+		await page.browser.wait(`Array.isArray(globalThis.__detailsProbe) && globalThis.__detailsProbe.length > 0`);
+		await waited(6500);
+		await watch.done();
+		assert.deepEqual(await page.browser.evaluate("globalThis.__detailsProbe"), ["tboydar.usage.limits"]);
+		const problems = watch.reports.filter(
+			(report) => report.kind === "registry_undeclared" || report.kind === "unbound_long",
+		);
+		assert.deepEqual(problems, [], "the section is served, so nothing waits or is undeclared");
+	} finally {
+		await watch.done();
+		await page.close(context);
+	}
+});
 
 /** The page is open in session `session`'s own area. */
 async function opened(b: Page["browser"], session: string): Promise<void> {
