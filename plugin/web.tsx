@@ -1,11 +1,11 @@
 // The page side: the usage page (in the main area and beside a chat), the rail's link, the title bar's figure, the details panel's section and the agents' tool switch.
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { contribute, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { CheckRow, MonitoringIcon, pageHold, thingPage } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { USAGE_SWITCHES, UsagePageKind, UsageToolsKind, UsageView } from "./contract.ts";
-import { detailsSection } from "./details-contract.ts";
+import { DetailsSections } from "./details-contract.ts";
 import { DetailsLimits } from "./details-limits.tsx";
 import { messages } from "./messages.ts";
 import { usagePlugin } from "./plugin.ts";
@@ -14,7 +14,7 @@ import { figureParts } from "./usage-figure.tsx";
 import { UsagePage, UsagePane } from "./usage-page.tsx";
 import { UsagePaneEntry } from "./usage-place.ts";
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
 	self.contribute(Translations, messages.translations);
 	thingPage(self, UsagePageKind, {
 		title: messages.message("title"),
@@ -33,11 +33,18 @@ export default defineFacet((_host, self) => {
 			commands: InSession,
 		}),
 	]);
-	detailsSection(self, {
-		section: usagePlugin.id("limits"),
-		title: messages.message("detailsTitle"),
-		order: 20,
-		component: DetailsLimits,
+	// Declared by an object that waits for `local.details`'s registry: without that plugin it stays parked, so the
+	// section is never contributed to a registry no one serves (`registry_undeclared`).
+	contribute(host, usagePlugin.id("details"), (part) => {
+		part.registry(DetailsSections);
+		part.contribute(DetailsSections, [
+			{
+				section: usagePlugin.id("limits"),
+				title: messages.message("detailsTitle"),
+				order: 20,
+				component: DetailsLimits,
+			},
+		]);
 	});
 	self.contribute(CodingRailSections, [
 		{ slot: "header", part: usagePlugin.id("rail-link"), order: 21, component: RailLink },

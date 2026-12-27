@@ -1,7 +1,7 @@
 // The session details panel (local.details), as its own contract declares it: copied, so this plugin installs alone. Pi
 // matches the registry by its name; without that plugin nothing is drawn.
 
-import { collect, type FacetSelf, type MessageData, plugin, type SessionId } from "@earendil-works/pi-roam/v1";
+import { type MessageData, plugin, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { ComponentType } from "react";
 
 /**
@@ -22,8 +22,3 @@ export const DetailsSections = plugin("local.details").registry<readonly Details
 	"sections",
 	{ version: 1 },
 );
-
-/** Adds a section to the details card; nothing happens in a Pi without the details plugin. */
-export function detailsSection(self: FacetSelf, entry: DetailsSection): void {
-	collect(self, DetailsSections, [entry]);
-}
