@@ -1,7 +1,10 @@
 {
 	"name": "pi-roam-usage",
 	"version": "0.1.0",
-	"private": true,
+	"files": [
+		"plugin/",
+		"CHANGELOG.md"
+	],
 	"description": "Plan limits, reset vouchers and a usage dashboard for Pi Roam, in English and Traditional Chinese (zh-TW)",
 	"type": "module",
 	"license": "MIT",

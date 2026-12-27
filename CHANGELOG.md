@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Ready to publish to npm as `pi-roam-usage` 0.1.0: the package is no longer private and ships only `plugin/`,
+  `README.md`, `CHANGELOG.md` and `LICENSE`. Not published yet; README explains installing from npm once it is, and
+  switching from the GitHub source.
+
 ## 0.1.0
 
 First release on its own, split from [jan-bures/pi-roam-plugins](https://github.com/jan-bures/pi-roam-plugins)

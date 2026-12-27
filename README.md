@@ -18,11 +18,28 @@
 
 ## 安裝
 
-需要 Pi Roam 1.10 以上。先啟動 Pi，再執行：
+需要 Pi Roam 1.10 以上。先啟動 Pi，再選擇一種安裝方式。
+
+**從 GitHub 安裝（目前可用）：**
 
 ```sh
 pi-roam plugin install git:github.com/tboydar/pi-roam-usage
 ```
+
+**從 npm 安裝（套件發佈到 npm 後才可用；目前尚未發佈）：**
+
+```sh
+pi-roam plugin install npm:pi-roam-usage
+```
+
+如果原本是從 GitHub 安裝，要改用 npm 來源，請先移除舊來源，再安裝 npm 版本：
+
+```sh
+pi-roam plugin remove git:github.com/tboydar/pi-roam-usage
+pi-roam plugin install npm:pi-roam-usage
+```
+
+外掛的識別名稱都是 `tboydar.usage`，已儲存的設定和統計會保留。對應的移除指令：`pi-roam plugin remove git:github.com/tboydar/pi-roam-usage`（GitHub 來源）或 `pi-roam plugin remove npm:pi-roam-usage`（npm 來源），已儲存的資料會保留。
 
 安裝後，在 Coding 的側欄選擇「Usage」。所有對外連線**預設都是關閉的**，由 Pi 的擁有者在這一頁開啟：
 
@@ -32,7 +49,7 @@ pi-roam plugin install git:github.com/tboydar/pi-roam-usage
 | 方案額度 | 開啟「讀取方案額度」 |
 | Pi 的用量 | 不用設定，從安裝後開始計算 |
 
-如果已安裝原版 `local.usage`，兩者的設定和統計各自獨立。移除：`pi-roam plugin remove git:github.com/tboydar/pi-roam-usage`，已儲存的資料會保留。
+如果已安裝原版 `local.usage`，兩者的設定和統計各自獨立。
 
 ## 對外接口
 
